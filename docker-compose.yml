@@ -1,0 +1,89 @@
+version: "3.9"
+
+services:
+
+  traefik:
+    image: traefik:v3.6.6
+    container_name: test-project-traefik
+    command:
+      - --providers.docker=true
+      - --providers.docker.watch=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.http.address=:80
+    ports:
+      - "80:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - test-project-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=test-project-network
+      - traefik.http.routers.traefik.rule=Host(`traefik.test-project.localhost`)
+      - traefik.http.routers.traefik.service=api@internal
+      - traefik.http.routers.traefik.entrypoints=http
+
+  front:
+    build:
+      context: ./docker
+      dockerfile: nginx/front/Dockerfile
+    container_name: test-project-front
+    volumes:
+      - ./:/app
+    networks:
+      - test-project-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=test-project-network
+      - traefik.http.routers.front.rule=Host(`front.test-project.localhost`)
+      - traefik.http.routers.front.entrypoints=http
+      - traefik.http.services.front.loadbalancer.server.port=80
+
+  admin:
+    build:
+      context: ./docker
+      dockerfile: nginx/admin/Dockerfile
+    container_name: test-project-admin
+    volumes:
+      - ./:/app
+    networks:
+      - test-project-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=test-project-network
+      - traefik.http.routers.admin.rule=Host(`admin.test-project.localhost`)
+      - traefik.http.routers.admin.entrypoints=http
+      - traefik.http.services.admin.loadbalancer.server.port=80
+
+  php:
+    build:
+      context: ./docker
+      dockerfile: php/Dockerfile
+    container_name: test-project-php
+    volumes:
+      - ./:/app
+    networks:
+      - test-project-network
+
+  db:
+    image: mariadb:11.8
+    container_name: test-project-mariadb
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: database
+      MYSQL_USER: user
+      MYSQL_PASSWORD: user
+    ports:
+      - "33118:3306"
+    volumes:
+      - ./docker/db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - db_data:/var/lib/mysql
+    networks:
+      - test-project-network
+
+networks:
+  test-project-network:
+    driver: bridge
+
+volumes:
+  db_data:
